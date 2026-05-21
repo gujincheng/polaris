@@ -192,6 +192,18 @@ public class AwsCredentialsStorageIntegration
       accessConfig.put(StorageAccessProperty.AWS_PATH_STYLE_ACCESS, Boolean.TRUE.toString());
     }
 
+    // When STS is unavailable (e.g., OBS or other S3-compatible storage), use PolarisS3ClientFactory
+    // to disable chunked encoding. AWS SDK v2 defaults to chunked signing mode
+    // (STREAMING-AWS4-HRSA-SHA256-PAYLOAD) which is not supported by some S3-compatible storage,
+    // causing "x-amz-content-sha256 header does not match" errors.
+    // This property is stored in internalProperties (not extraProperties) so it stays on the
+    // Polaris server side and is NOT leaked to the client via the REST response.
+    if (!shouldUseSts(storageConfig)) {
+      accessConfig.putInternalProperty(
+          "s3.client-factory-impl",
+          "org.apache.polaris.service.catalog.io.PolarisS3ClientFactory");
+    }
+
     if ("aws-us-gov".equals(storageConfig.getAwsPartition()) && region == null) {
       throw new IllegalArgumentException(
           String.format(
